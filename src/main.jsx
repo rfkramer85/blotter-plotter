@@ -13,10 +13,13 @@ import {
   Layers3,
   Maximize,
   Minus,
+  PackageCheck,
   Plus,
   RotateCcw,
+  Scissors,
   SlidersHorizontal,
   Sparkles,
+  Square,
   Upload,
   WandSparkles,
   ZoomIn,
@@ -79,6 +82,23 @@ function App() {
   const [styleRecipe, setStyleRecipe] = useState(DEFAULT_STYLE_RECIPE);
   const [aiPrompt, setAiPrompt] = useState("rubber-hose occult sunburst, aged paper, bold ink, 1990s vanity blotter feel");
   const [message, setMessage] = useState("Ready for images.");
+  const [sourceGrids, setSourceGrids] = useState([]);
+  const [selectedGrid, setSelectedGrid] = useState(0);
+  const [extractSettings, setExtractSettings] = useState({
+    rows: 3,
+    cols: 3,
+    marginX: 0,
+    marginY: 0,
+    gutterX: 0,
+    gutterY: 0,
+    sampleMode: "center",
+    outputPixels: 1200,
+    dpi: 300,
+    background: "#f7f1df",
+    autoLevels: true,
+    sharpen: true
+  });
+  const [isolatedTiles, setIsolatedTiles] = useState([]);
 
   const sheet = CLASSIC;
   const outputPixels = sheet.inches * dpi;
@@ -123,6 +143,64 @@ function App() {
     setImages((current) => [...current, ...loaded].slice(0, 900));
     setSelected(0);
     setMessage(`${loaded.length} image${loaded.length === 1 ? "" : "s"} imported.`);
+  };
+
+  const handleGridFiles = async (fileList) => {
+    const files = Array.from(fileList || []).filter((file) => file.type.startsWith("image/"));
+    if (!files.length) return;
+    const loaded = await Promise.all(files.map(loadImageFile));
+    setSourceGrids((current) => [...current, ...loaded]);
+    setSelectedGrid(0);
+    setMessage(`${loaded.length} source grid${loaded.length === 1 ? "" : "s"} queued for isolation.`);
+  };
+
+  const updateExtract = (patch) => {
+    setExtractSettings((current) => ({ ...current, ...patch }));
+  };
+
+  const isolateSourceGrid = (source, index = selectedGrid) => {
+    if (!source?.image) return null;
+    const canvas = isolateRepeatedImage(source.image, extractSettings);
+    const name = `${slugify(source.name.replace(/\.[^.]+$/, ""))}-isolated-${extractSettings.outputPixels}px-${extractSettings.dpi}dpi.png`;
+    return {
+      id: `isolated-${source.id}-${Date.now()}-${index}`,
+      sourceId: source.id,
+      name,
+      src: canvas.toDataURL("image/png"),
+      canvas,
+      width: canvas.width,
+      height: canvas.height,
+      dpi: extractSettings.dpi,
+      sourceName: source.name
+    };
+  };
+
+  const isolateSelectedGrid = () => {
+    const source = sourceGrids[selectedGrid];
+    const isolated = isolateSourceGrid(source);
+    if (!isolated) return;
+    setIsolatedTiles((current) => [isolated, ...current]);
+    setMessage(`Isolated ${source.name} as a ${isolated.width} x ${isolated.height}px 1:1 PNG.`);
+  };
+
+  const isolateAllGrids = () => {
+    const generated = sourceGrids.map((source, index) => isolateSourceGrid(source, index)).filter(Boolean);
+    if (!generated.length) return;
+    setIsolatedTiles((current) => [...generated.reverse(), ...current]);
+    setMessage(`Isolated ${generated.length} repeated image${generated.length === 1 ? "" : "s"}.`);
+  };
+
+  const exportIsolatedTile = (tile) => {
+    if (!tile?.canvas) return;
+    downloadCanvasPng(tile.canvas, tile.name, tile.dpi || extractSettings.dpi);
+    setMessage(`Exported ${tile.name}`);
+  };
+
+  const exportAllIsolated = () => {
+    isolatedTiles.forEach((tile, index) => {
+      window.setTimeout(() => exportIsolatedTile(tile), index * 180);
+    });
+    setMessage(`Queued ${isolatedTiles.length} isolated PNG download${isolatedTiles.length === 1 ? "" : "s"}.`);
   };
 
   const saveProject = () => {
@@ -385,7 +463,7 @@ function App() {
             {[5, 10, 15, 20, 25, 30].map((num) => <span key={num}>{num}</span>)}
           </div>
           <div className="canvas-stage">
-            <canvas ref={canvasRef} style={{ width: `${720 * zoom}px`, height: `${720 * zoom}px` }} />
+            <canvas ref={canvasRef} style={{ "--canvas-size": `${720 * zoom}px` }} />
           </div>
           <div className="canvas-footer">
             <button title="Zoom out"><ZoomOut size={16} /></button>
@@ -396,6 +474,97 @@ function App() {
         </section>
 
         <aside className="inspector panel">
+          <PanelTitle icon={<Scissors size={15} />} title="Batch Isolator" meta={`${sourceGrids.length} sources`} />
+          <div
+            className="drop-zone compact-drop"
+            onDragOver={(event) => event.preventDefault()}
+            onDrop={(event) => {
+              event.preventDefault();
+              handleGridFiles(event.dataTransfer.files);
+            }}
+            onClick={() => document.getElementById("grid-source-input")?.click()}
+          >
+            <Upload size={17} />
+            <span>Drop grid photos for isolation</span>
+          </div>
+          <input
+            id="grid-source-input"
+            className="hidden-input"
+            type="file"
+            accept="image/*"
+            multiple
+            onChange={(event) => handleGridFiles(event.target.files)}
+          />
+          <div className="extractor-card">
+            <div className="source-strip">
+              {sourceGrids.length ? sourceGrids.map((source, index) => (
+                <button
+                  key={source.id}
+                  className={selectedGrid === index ? "source-thumb selected" : "source-thumb"}
+                  title={source.name}
+                  onClick={() => setSelectedGrid(index)}
+                >
+                  <img src={source.src} alt={source.name} />
+                </button>
+              )) : (
+                <div className="empty-source">No source grids loaded</div>
+              )}
+            </div>
+            {sourceGrids[selectedGrid] && (
+              <GridPreview source={sourceGrids[selectedGrid]} settings={extractSettings} />
+            )}
+            <div className="extract-grid">
+              <NumberField label="Rows" value={extractSettings.rows} min={1} max={50} onChange={(value) => updateExtract({ rows: value })} />
+              <NumberField label="Columns" value={extractSettings.cols} min={1} max={50} onChange={(value) => updateExtract({ cols: value })} />
+              <NumberField label="X Margin %" value={extractSettings.marginX} min={0} max={30} onChange={(value) => updateExtract({ marginX: value })} />
+              <NumberField label="Y Margin %" value={extractSettings.marginY} min={0} max={30} onChange={(value) => updateExtract({ marginY: value })} />
+              <NumberField label="X Gutter %" value={extractSettings.gutterX} min={0} max={15} onChange={(value) => updateExtract({ gutterX: value })} />
+              <NumberField label="Y Gutter %" value={extractSettings.gutterY} min={0} max={15} onChange={(value) => updateExtract({ gutterY: value })} />
+            </div>
+            <Field label="Sample">
+              <div className="segmented three">
+                <button className={extractSettings.sampleMode === "center" ? "active" : ""} onClick={() => updateExtract({ sampleMode: "center" })}>Center</button>
+                <button className={extractSettings.sampleMode === "first" ? "active" : ""} onClick={() => updateExtract({ sampleMode: "first" })}>First</button>
+                <button className={extractSettings.sampleMode === "average" ? "active" : ""} onClick={() => updateExtract({ sampleMode: "average" })}>Average</button>
+              </div>
+            </Field>
+            <Field label="Output">
+              <div className="segmented three">
+                {[900, 1200, 1800].map((value) => (
+                  <button key={value} className={extractSettings.outputPixels === value ? "active" : ""} onClick={() => updateExtract({ outputPixels: value })}>
+                    {value}px
+                  </button>
+                ))}
+              </div>
+            </Field>
+            <Field label="Cleanup">
+              <label className="check"><input type="checkbox" checked={extractSettings.autoLevels} onChange={(event) => updateExtract({ autoLevels: event.target.checked })} /> Auto levels</label>
+              <label className="check"><input type="checkbox" checked={extractSettings.sharpen} onChange={(event) => updateExtract({ sharpen: event.target.checked })} /> Light sharpen</label>
+            </Field>
+            <div className="export-stack compact">
+              <button className="primary wide" onClick={isolateSelectedGrid} disabled={!sourceGrids.length}>
+                <Square size={16} /> Isolate Selected
+              </button>
+              <button className="primary wide secondary" onClick={isolateAllGrids} disabled={!sourceGrids.length}>
+                <PackageCheck size={16} /> Isolate Batch
+              </button>
+            </div>
+          </div>
+          <div className="isolated-list">
+            {isolatedTiles.map((tile) => (
+              <button key={tile.id} className="isolated-item" onClick={() => exportIsolatedTile(tile)} title={`Export ${tile.name}`}>
+                <img src={tile.src} alt={tile.name} />
+                <span>{tile.name}</span>
+              </button>
+            ))}
+          </div>
+          {isolatedTiles.length > 0 && (
+            <div className="export-stack">
+              <button className="primary wide" onClick={exportAllIsolated}>
+                <Download size={16} /> Export All Isolated
+              </button>
+            </div>
+          )}
           <PanelTitle icon={<WandSparkles size={15} />} title="Sheet Settings" meta="Classic preset" />
           <Field label="Format Preset">
             <SelectValue text="Classic 30 x 30 (900 tabs)" />
@@ -520,6 +689,46 @@ function Field({ label, children }) {
       <span>{label}</span>
       {children}
     </label>
+  );
+}
+
+function NumberField({ label, value, min, max, onChange }) {
+  return (
+    <label className="number-field">
+      <span>{label}</span>
+      <input
+        type="number"
+        min={min}
+        max={max}
+        value={value}
+        onChange={(event) => onChange(clamp(Number(event.target.value), min, max))}
+      />
+    </label>
+  );
+}
+
+function GridPreview({ source, settings }) {
+  const crop = getGridCrop(source.image, settings);
+  const sample = getSampleCell(settings);
+  const x = crop.x + sample.col * (crop.cellW + crop.gutterX);
+  const y = crop.y + sample.row * (crop.cellH + crop.gutterY);
+  const style = {
+    "--source-ratio": `${source.width} / ${source.height}`,
+    "--crop-x": `${(crop.x / source.width) * 100}%`,
+    "--crop-y": `${(crop.y / source.height) * 100}%`,
+    "--crop-w": `${(crop.w / source.width) * 100}%`,
+    "--crop-h": `${(crop.h / source.height) * 100}%`,
+    "--sample-x": `${(x / source.width) * 100}%`,
+    "--sample-y": `${(y / source.height) * 100}%`,
+    "--sample-w": `${(crop.cellW / source.width) * 100}%`,
+    "--sample-h": `${(crop.cellH / source.height) * 100}%`
+  };
+  return (
+    <div className="grid-preview" style={style}>
+      <img src={source.src} alt={source.name} />
+      <span className="crop-box" />
+      <span className="sample-box" />
+    </div>
   );
 }
 
@@ -885,6 +1094,171 @@ function drawGeneratedPattern(ctx, size, palette, prompt, seed, fullSheet, overl
   ctx.globalAlpha = 1;
 }
 
+function isolateRepeatedImage(image, settings) {
+  const output = document.createElement("canvas");
+  const size = settings.outputPixels;
+  output.width = size;
+  output.height = size;
+  const ctx = output.getContext("2d", { willReadFrequently: true });
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.fillStyle = settings.background || "#f7f1df";
+  ctx.fillRect(0, 0, size, size);
+
+  if (settings.sampleMode === "average") {
+    averageGridCells(ctx, image, settings, size);
+  } else {
+    const crop = getGridCrop(image, settings);
+    const sample = getSampleCell(settings);
+    const sx = crop.x + sample.col * (crop.cellW + crop.gutterX);
+    const sy = crop.y + sample.row * (crop.cellH + crop.gutterY);
+    drawImageFitFromSource(ctx, image, sx, sy, crop.cellW, crop.cellH, 0, 0, size, size, "cover");
+  }
+
+  if (settings.autoLevels || settings.sharpen) {
+    const imageData = ctx.getImageData(0, 0, size, size);
+    if (settings.autoLevels) applyAutoLevels(imageData.data);
+    if (settings.sharpen) applyLightSharpen(imageData, size, size);
+    ctx.putImageData(imageData, 0, 0);
+  }
+
+  return output;
+}
+
+function averageGridCells(ctx, image, settings, size) {
+  const crop = getGridCrop(image, settings);
+  const temp = document.createElement("canvas");
+  temp.width = size;
+  temp.height = size;
+  const tempCtx = temp.getContext("2d", { willReadFrequently: true });
+  const pixelCount = size * size * 4;
+  const sums = new Float32Array(pixelCount);
+  const maxSamples = 64;
+  const totalCells = settings.rows * settings.cols;
+  const step = Math.max(1, Math.floor(totalCells / maxSamples));
+  let samples = 0;
+
+  for (let index = 0; index < totalCells; index += step) {
+    const row = Math.floor(index / settings.cols);
+    const col = index % settings.cols;
+    const sx = crop.x + col * (crop.cellW + crop.gutterX);
+    const sy = crop.y + row * (crop.cellH + crop.gutterY);
+    tempCtx.clearRect(0, 0, size, size);
+    drawImageFitFromSource(tempCtx, image, sx, sy, crop.cellW, crop.cellH, 0, 0, size, size, "cover");
+    const data = tempCtx.getImageData(0, 0, size, size).data;
+    for (let i = 0; i < pixelCount; i++) sums[i] += data[i];
+    samples += 1;
+  }
+
+  const averaged = ctx.createImageData(size, size);
+  for (let i = 0; i < pixelCount; i += 4) {
+    averaged.data[i] = sums[i] / samples;
+    averaged.data[i + 1] = sums[i + 1] / samples;
+    averaged.data[i + 2] = sums[i + 2] / samples;
+    averaged.data[i + 3] = 255;
+  }
+  ctx.putImageData(averaged, 0, 0);
+}
+
+function getGridCrop(image, settings) {
+  const width = image.naturalWidth || image.width;
+  const height = image.naturalHeight || image.height;
+  const marginX = width * (settings.marginX / 100);
+  const marginY = height * (settings.marginY / 100);
+  const availableW = Math.max(1, width - marginX * 2);
+  const availableH = Math.max(1, height - marginY * 2);
+  const gutterX = availableW * (settings.gutterX / 100);
+  const gutterY = availableH * (settings.gutterY / 100);
+  const cellW = Math.max(1, (availableW - gutterX * (settings.cols - 1)) / settings.cols);
+  const cellH = Math.max(1, (availableH - gutterY * (settings.rows - 1)) / settings.rows);
+  return {
+    x: marginX,
+    y: marginY,
+    w: availableW,
+    h: availableH,
+    gutterX,
+    gutterY,
+    cellW,
+    cellH
+  };
+}
+
+function getSampleCell(settings) {
+  if (settings.sampleMode === "first") return { row: 0, col: 0 };
+  return {
+    row: Math.floor((settings.rows - 1) / 2),
+    col: Math.floor((settings.cols - 1) / 2)
+  };
+}
+
+function drawImageFitFromSource(ctx, image, sx, sy, sw, sh, dx, dy, dw, dh, mode) {
+  const sourceRatio = sw / sh;
+  const targetRatio = dw / dh;
+  let cropX = sx;
+  let cropY = sy;
+  let cropW = sw;
+  let cropH = sh;
+  let outX = dx;
+  let outY = dy;
+  let outW = dw;
+  let outH = dh;
+
+  if (mode === "cover") {
+    if (sourceRatio > targetRatio) {
+      cropW = sh * targetRatio;
+      cropX = sx + (sw - cropW) / 2;
+    } else {
+      cropH = sw / targetRatio;
+      cropY = sy + (sh - cropH) / 2;
+    }
+  } else if (sourceRatio > targetRatio) {
+    outH = dw / sourceRatio;
+    outY = dy + (dh - outH) / 2;
+  } else {
+    outW = dh * sourceRatio;
+    outX = dx + (dw - outW) / 2;
+  }
+
+  ctx.drawImage(image, cropX, cropY, cropW, cropH, outX, outY, outW, outH);
+}
+
+function applyAutoLevels(data) {
+  let low = 255;
+  let high = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    const luma = data[i] * 0.2126 + data[i + 1] * 0.7152 + data[i + 2] * 0.0722;
+    low = Math.min(low, luma);
+    high = Math.max(high, luma);
+  }
+  const range = Math.max(1, high - low);
+  for (let i = 0; i < data.length; i += 4) {
+    data[i] = clamp(((data[i] - low) / range) * 255, 0, 255);
+    data[i + 1] = clamp(((data[i + 1] - low) / range) * 255, 0, 255);
+    data[i + 2] = clamp(((data[i + 2] - low) / range) * 255, 0, 255);
+  }
+}
+
+function applyLightSharpen(imageData, width, height) {
+  const source = new Uint8ClampedArray(imageData.data);
+  const kernel = [0, -0.35, 0, -0.35, 2.4, -0.35, 0, -0.35, 0];
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      const offset = (y * width + x) * 4;
+      for (let channel = 0; channel < 3; channel++) {
+        let value = 0;
+        let k = 0;
+        for (let ky = -1; ky <= 1; ky++) {
+          for (let kx = -1; kx <= 1; kx++) {
+            value += source[((y + ky) * width + (x + kx)) * 4 + channel] * kernel[k];
+            k += 1;
+          }
+        }
+        imageData.data[offset + channel] = clamp(value, 0, 255);
+      }
+    }
+  }
+}
+
 function addPdfPage(doc, canvas, title, pageIndex) {
   if (pageIndex > 0) doc.addPage([8.5, 11], "portrait");
   doc.setFillColor("#f7f1df");
@@ -1007,6 +1381,95 @@ function slugify(value) {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/(^-|-$)/g, "") || "blotter-project";
+}
+
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, Number.isFinite(value) ? value : min));
+}
+
+function downloadCanvasPng(canvas, filename, dpi) {
+  const pngDataUrl = canvas.toDataURL("image/png");
+  const bytes = dataUrlToBytes(pngDataUrl);
+  const withDpi = addPngDpi(bytes, dpi);
+  const blob = new Blob([withDpi], { type: "image/png" });
+  downloadBlob(blob, filename);
+}
+
+function dataUrlToBytes(dataUrl) {
+  const binary = atob(dataUrl.split(",")[1]);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+function addPngDpi(bytes, dpi) {
+  const ppm = Math.round(dpi / 0.0254);
+  const chunkData = new Uint8Array(9);
+  writeUint32(chunkData, 0, ppm);
+  writeUint32(chunkData, 4, ppm);
+  chunkData[8] = 1;
+  const chunk = makePngChunk("pHYs", chunkData);
+  const signature = bytes.slice(0, 8);
+  let offset = 8;
+  while (offset < bytes.length) {
+    const length = readUint32(bytes, offset);
+    const type = String.fromCharCode(bytes[offset + 4], bytes[offset + 5], bytes[offset + 6], bytes[offset + 7]);
+    if (type === "pHYs") {
+      const before = bytes.slice(0, offset);
+      const after = bytes.slice(offset + 12 + length);
+      return concatBytes([before, chunk, after]);
+    }
+    if (type === "IDAT") {
+      const before = bytes.slice(0, offset);
+      const after = bytes.slice(offset);
+      return concatBytes([before, chunk, after]);
+    }
+    offset += 12 + length;
+  }
+  return concatBytes([signature, chunk, bytes.slice(8)]);
+}
+
+function makePngChunk(type, data) {
+  const typeBytes = new TextEncoder().encode(type);
+  const chunk = new Uint8Array(12 + data.length);
+  writeUint32(chunk, 0, data.length);
+  chunk.set(typeBytes, 4);
+  chunk.set(data, 8);
+  writeUint32(chunk, 8 + data.length, crc32(chunk.slice(4, 8 + data.length)));
+  return chunk;
+}
+
+function readUint32(bytes, offset) {
+  return ((bytes[offset] << 24) | (bytes[offset + 1] << 16) | (bytes[offset + 2] << 8) | bytes[offset + 3]) >>> 0;
+}
+
+function writeUint32(bytes, offset, value) {
+  bytes[offset] = (value >>> 24) & 255;
+  bytes[offset + 1] = (value >>> 16) & 255;
+  bytes[offset + 2] = (value >>> 8) & 255;
+  bytes[offset + 3] = value & 255;
+}
+
+function concatBytes(parts) {
+  const total = parts.reduce((sum, part) => sum + part.length, 0);
+  const output = new Uint8Array(total);
+  let offset = 0;
+  parts.forEach((part) => {
+    output.set(part, offset);
+    offset += part.length;
+  });
+  return output;
+}
+
+function crc32(bytes) {
+  let crc = -1;
+  for (let i = 0; i < bytes.length; i++) {
+    crc ^= bytes[i];
+    for (let j = 0; j < 8; j++) {
+      crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
+    }
+  }
+  return (crc ^ -1) >>> 0;
 }
 
 function downloadDataUrl(dataUrl, filename) {
