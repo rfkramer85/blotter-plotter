@@ -99,6 +99,33 @@ p {
   letter-spacing: 1px;
 }
 
+.project-name-field {
+  display: grid;
+  gap: 4px;
+  min-width: 220px;
+}
+
+.project-name-field span {
+  color: #8e9a99;
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.project-name-field input {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  color: #eef7f5;
+  background: #111718;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  outline: 0;
+}
+
+.project-name-field input:focus {
+  border-color: rgba(40, 212, 231, 0.74);
+}
+
 .primary {
   display: inline-flex;
   align-items: center;
@@ -278,6 +305,27 @@ p {
   font-size: 13px;
 }
 
+.library-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+  padding: 0 12px 12px;
+}
+
+.library-actions button {
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  color: #d2dcda;
+  background: #1d2425;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
 .compact-drop {
   height: 58px;
 }
@@ -318,6 +366,34 @@ p {
   background: #e8e0c7;
   font-size: 10px;
   font-weight: 800;
+}
+
+.thumb em {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  padding: 2px 4px;
+  color: #0a1011;
+  background: rgba(37, 202, 223, 0.9);
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+.empty-library,
+.empty-selected {
+  display: grid;
+  place-items: center;
+  min-height: 72px;
+  color: #8f9b99;
+  background: #111617;
+  border: 1px dashed rgba(255, 255, 255, 0.16);
+  font-size: 12px;
+}
+
+.empty-library {
+  grid-column: 1 / -1;
 }
 
 .canvas-panel {
@@ -374,10 +450,15 @@ p {
 .canvas-stage canvas {
   width: min(var(--canvas-size), calc(100% - 28px), calc(100svh - 190px));
   height: auto;
-  aspect-ratio: 1;
+  aspect-ratio: var(--canvas-ratio, 1);
   display: block;
   image-rendering: auto;
   box-shadow: 0 22px 60px rgba(0, 0, 0, 0.42);
+}
+
+.manual-drop canvas {
+  outline: 2px dashed rgba(37, 202, 223, 0.36);
+  outline-offset: 8px;
 }
 
 .canvas-footer {
@@ -475,6 +556,43 @@ p {
 .segmented button.active {
   color: #081113;
   background: #25cadf;
+}
+
+.preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 7px;
+}
+
+.preset {
+  display: grid;
+  gap: 3px;
+  min-height: 48px;
+  padding: 7px 9px;
+  color: #d3ddda;
+  background: #151b1c;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  text-align: left;
+}
+
+.preset strong {
+  font-size: 12px;
+}
+
+.preset span {
+  color: #91a09e;
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+.preset.active {
+  color: #071113;
+  background: #25cadf;
+  border-color: #25cadf;
+}
+
+.preset.active span {
+  color: rgba(7, 17, 19, 0.72);
 }
 
 .check {
@@ -577,6 +695,41 @@ p {
   aspect-ratio: 1.8;
   object-fit: cover;
   border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.placement-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.adjust-grid {
+  display: grid;
+  gap: 8px;
+}
+
+.range-field {
+  display: grid;
+  grid-template-columns: 82px 1fr 36px;
+  align-items: center;
+  gap: 8px;
+}
+
+.range-field span {
+  color: #9aa5a4;
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+.range-field input {
+  width: 100%;
+  accent-color: #25cadf;
+}
+
+.range-field strong {
+  color: #cfd8d6;
+  font-size: 11px;
+  text-align: right;
 }
 
 .export-stack {
@@ -747,6 +900,65 @@ p {
   display: none;
 }
 
+.pin-shell {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background:
+    radial-gradient(circle at 50% 35%, rgba(35, 211, 232, 0.16), transparent 38%),
+    #0d1011;
+}
+
+.pin-panel {
+  width: min(100%, 390px);
+  display: grid;
+  gap: 16px;
+  padding: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(18, 23, 24, 0.94);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.42);
+}
+
+.pin-brand {
+  min-width: 0;
+  padding-bottom: 6px;
+}
+
+.pin-field {
+  display: grid;
+  gap: 8px;
+}
+
+.pin-field span,
+.pin-help {
+  color: #9aa5a4;
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+.pin-field input {
+  width: 100%;
+  height: 50px;
+  padding: 0 14px;
+  color: #eef7f5;
+  background: #101516;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 22px;
+  letter-spacing: 8px;
+  outline: 0;
+  text-align: center;
+}
+
+.pin-field input:focus {
+  border-color: rgba(37, 202, 223, 0.82);
+}
+
+.pin-error {
+  color: #f0b54e;
+  font-size: 13px;
+}
+
 @media (max-width: 1366px) {
   body {
     min-width: 0;
@@ -771,6 +983,10 @@ p {
   .brand {
     min-width: 240px;
     margin-right: auto;
+  }
+
+  .project-name-field {
+    flex: 1 1 220px;
   }
 
   .brand h1 {
@@ -861,6 +1077,10 @@ p {
   .brand {
     flex: 1 1 100%;
     min-width: 0;
+  }
+
+  .project-name-field {
+    flex: 1 1 100%;
   }
 
   .metric {

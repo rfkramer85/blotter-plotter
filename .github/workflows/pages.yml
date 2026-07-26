@@ -31,6 +31,8 @@ jobs:
         run: npm ci
 
       - name: Build
+        env:
+          VITE_ADMIN_PIN: ${{ secrets.BLOTTER_ADMIN_PIN }}
         run: npm run build
 
       - name: Upload artifact
